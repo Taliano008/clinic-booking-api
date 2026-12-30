@@ -13,7 +13,7 @@ addopts = "-q"
 python_version = "3.12"
 strict = true
 plugins = []
-files = ["app"]
+files = ["app", "evals"]
 
 [tool.coverage.run]
 source = ["app"]

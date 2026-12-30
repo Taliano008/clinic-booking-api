@@ -12,3 +12,7 @@ htmlcov/
 node_modules/
 .env.local
 uv.lock
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+dev.db

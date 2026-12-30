@@ -1,13 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
 
+from app.config import get_settings
 from app.errors import register_error_handlers
-from app.routers import appointments, auth, doctors, patients
+from app.routers import appointments, auth, chat, doctors, meta, patients, payments, web
 
 app = FastAPI(
     title="Clinic Booking API",
-    version="0.2.0",
+    version="0.3.0",
     description=(
         "Appointment booking for a small multi-doctor clinic.\n\n"
         'All errors share one shape: `{"detail": "...", "code": "MACHINE_CODE"}`. '
@@ -15,24 +15,23 @@ app = FastAPI(
     ),
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if get_settings().cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_settings().cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 register_error_handlers(app)
 app.include_router(auth.router)
 app.include_router(doctors.router)
 app.include_router(appointments.router)
 app.include_router(patients.router)
-
-
-@app.get("/", include_in_schema=False)
-def root() -> RedirectResponse:
-    return RedirectResponse("/docs")
+app.include_router(payments.router)
+app.include_router(chat.router)
+app.include_router(meta.router)
+app.include_router(web.router)
 
 
 @app.get("/health", tags=["meta"])

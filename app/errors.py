@@ -45,6 +45,16 @@ class ConflictError(AppError):
     status_code = 409
 
 
+class RateLimitedError(AppError):
+    status_code = 429
+
+
+class UnavailableError(AppError):
+    """An upstream service (the model, M-Pesa) is down or not configured."""
+
+    status_code = 503
+
+
 class UnprocessableError(AppError):
     """The request is well-formed but violates a business rule (past, outside hours, ...)."""
 

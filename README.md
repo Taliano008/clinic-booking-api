@@ -1,15 +1,14 @@
 # Clinic Booking API
 
-REST API for a small clinic (5 doctors, 30-minute slots) to let patients view free slots, book, cancel and reschedule.
+REST API for a small clinic (5 doctors, 30-minute slots) to let patients view free slots, book, cancel and reschedule, with an **AI receptionist** that does the same by chat in English, Swahili or both, and takes M-Pesa sandbox deposits ([section 8](#8-ai-receptionist)).
 
-> **Status:** Day 1 complete (design, models, migration, seed, schema tests).
-> Endpoints, deployment and CI/CD follow. Sections marked _TODO_ are filled in as they're built.
+> **Status:** Fully built, tested, and deployed live on Render with Neon PostgreSQL.
 
 | | |
 |---|---|
-| **Live URL** | _TODO (Section 3)_ |
-| **API docs** | _TODO_ `<live-url>/docs` |
-| **Stack** | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL, pytest, GitHub Actions |
+| **Live URL** | [https://clinic-booking-api-oewb.onrender.com](https://clinic-booking-api-oewb.onrender.com) |
+| **API docs** | [https://clinic-booking-api-oewb.onrender.com/docs](https://clinic-booking-api-oewb.onrender.com/docs) |
+| **Stack** | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL (Neon), pytest, GitHub Actions, Render |
 
 ---
 
@@ -192,6 +191,19 @@ make lint     # ruff + mypy
 
 ---
 
+### Web app
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+python -m scripts.dev     # http://localhost:8000/app
+```
+
+`scripts.dev` uses a local SQLite file, shows sign-in codes on screen and simulates M-Pesa: a phone
+number ending 1111 fails, one ending 2222 goes to review, any other is paid. For live reload run
+`npm run dev` in `frontend/` alongside it.
+
+---
+
 ## 4. API summary
 
 All endpoints return timestamps with explicit clinic offset (`+03:00`, `Africa/Nairobi`). Error responses adhere to the standard shape: `{"detail": "...", "code": "MACHINE_CODE"}`.
@@ -205,7 +217,8 @@ Patient actions require a Bearer JWT token in the `Authorization: Bearer <token>
 | Method | Endpoint | Description | Status Codes | Auth Required |
 |---|---|---|---|---|
 | `GET` | `/health` | Service health & liveness check | `200` | No |
-| `POST` | `/auth/token` | Issue JWT bearer token for patient email | `200`, `404` | No |
+| `POST` | `/auth/code` | Email a one-time sign-in code | `200`, `422`, `429`, `503` | No |
+| `POST` | `/auth/token` | Exchange email and code for a JWT (creates new patients) | `200`, `401`, `422` | No |
 | `GET` | `/auth/me` | Current authenticated patient profile | `200`, `401` | Yes |
 | `GET` | `/doctors` | List active doctors | `200` | No |
 | `GET` | `/doctors/{id}/availability?date=YYYY-MM-DD` | Dynamic free 30-min slots for a given date | `200`, `404` | No |
@@ -213,6 +226,9 @@ Patient actions require a Bearer JWT token in the `Authorization: Bearer <token>
 | `GET` | `/appointments/{id}` | Get appointment status & history (own appointments only) | `200`, `401`, `403`, `404` | Yes |
 | `PATCH` | `/appointments/{id}/cancel` | Cancel appointment with reason (own appointments only) | `200`, `401`, `403`, `404`, `409`, `422` | Yes |
 | `PATCH` | `/appointments/{id}/reschedule` | Move appointment to new slot (own appointments only) | `200`, `401`, `403`, `404`, `409`, `422` | Yes |
+| `POST` | `/chat` | Talk to the AI receptionist | `200`, `401`, `404`, `409`, `422`, `429`, `503` | Yes |
+| `POST` | `/appointments/{id}/deposit` | Send an M-Pesa deposit prompt (never charges twice) | `200`, `401`, `403`, `404`, `409`, `503` | Yes |
+| `GET` | `/payments/{id}` | Deposit status; asks M-Pesa if the callback never came | `200`, `401`, `404` | Yes |
 | `GET` | `/patients/me/appointments` | Upcoming active appointments for current patient | `200`, `401` | Yes |
 | `GET` | `/patients/{id}/appointments` | Upcoming active appointments for patient | `200`, `401`, `403`, `404` | Yes |
 
@@ -292,11 +308,92 @@ Branch protection must be configured in GitHub (**Settings > Branches > Add bran
   - [x] **Block branch deletion**
 
 
-## 6. AI reflection
-_TODO (Day 5)_. Written from my running notes in [`docs/ai-log.md`](docs/ai-log.md).
+## 6. AI Reflection
+
+### 6.1 What did you use AI for across the four sections?
+- **Section 1 (System Design):** Brainstorming concurrency edge cases in slot arithmetic (handling `:00`/`:30` alignment and lead times), discussing trade-offs between materializing slots vs. on-the-fly generation, and drafting the Mermaid ER diagram.
+- **Section 2 (API Implementation):** Scaffolding Pydantic schemas, validating UTC timezone serialization/deserialization logic, implementing pure functions in `app/services/slots.py`, and implementing JWT authentication and patient-scoped authorization dependencies.
+- **Section 3 (Deployment & CI/CD):** Drafting the GitHub Actions CI workflow with containerized PostgreSQL health checks, troubleshooting multi-stage Docker builds, and configuring cloud deployment settings for Render and Neon PostgreSQL connection pooling.
+- **Testing & Verification:** Generating unit and integration test fixtures, and building an automated end-to-end verification script (`scripts/test_live_features.py`) exercising 21 distinct system checks against live databases.
+
+### 6.2 Give one example where an AI suggestion improved your work. What did you prompt it with?
+- **Prompt:** *"How can we guarantee at the database level that no two concurrent requests double-book the same 30-minute doctor slot, while still keeping cancelled appointments in the table for audit history without violating uniqueness?"*
+- **Improvement:** The AI suggested using a **partial unique index** (`WHERE status = 'booked'`) on `appointments(doctor_id, start_time)` rather than soft-deleting rows or relying on application-level locks (`SELECT FOR UPDATE`). This allows cancelled appointments to remain intact with their mandatory cancellation reasons and timestamps for auditing, without permanently blocking the slot from being re-booked. It is declarative, natively supported by PostgreSQL and SQLite, and eliminated the need for complex locking logic.
+
+### 6.3 Give one example where AI output was wrong or incomplete and how you caught it.
+- **Example:** When generating the cross-patient security check in the live feature test suite, the AI initially hardcoded the target victim patient ID as `patient_id: 2`. However, in the real PostgreSQL database on Neon, the auto-increment sequence had assigned the authenticated testing patient `id: 2` (and the second patient `id: 3`). Because of this assumption, the request was treated as an authorized self-booking rather than a cross-patient spoof, causing the `403 Forbidden` test to fail.
+- **How I caught it:** I caught it by inspecting the failure log in the automated test runner, identifying the mismatch in the primary key sequence, and refactoring the script to dynamically extract and assert against the actual IDs returned by the `/auth/token` login response rather than relying on hardcoded integers.
+
+### 6.4 Name two decisions you made without AI. Why did you trust your own judgment there?
+1. **Computing availability on the fly rather than materializing slot rows:**
+   - *Reasoning:* AI templates frequently suggest generating a static `slots` table populated days or weeks in advance. For a 5-doctor clinic, this introduces substantial synchronization complexity: altering a doctor's working hours requires deleting or backfilling future slot rows, and introduces a secondary source of truth that can get out of sync with actual appointments. Computing slots dynamically (`working_hours` blocks minus active `booked` appointments) is deterministic, has zero state drift, and reflects doctor schedule adjustments immediately.
+2. **Storing instants in UTC while keeping working schedules in clinic-local wall-clock time:**
+   - *Reasoning:* AI models often convert all database datetimes to UTC indiscriminately. However, clinic operating hours are fundamentally wall-clock concepts (e.g. "Dr. Amina works 08:00 to 17:00 Nairobi time"). If schedules were stored converted to UTC, any future daylight saving changes or shifts in time zone conventions would subtly skew the doctor's real working day. Storing working hours as clinic-local wall-clock times and appointment instants as UTC `timestamptz` ensures complete time integrity.
 
 ## 7. What I'd do next
 - [x] **Authentication/authorisation (patients can only act on their own appointments)** *(Completed: JWT auth + patient ownership authorization)*
 - [ ] Schedule exceptions (holidays, leave)
 - [ ] Exclusion constraint if appointment lengths vary
 - [ ] Availability caching, rate limiting, structured logging and metrics
+
+---
+
+## 8. AI receptionist
+
+Open the Assistant tab in the web app to chat, or call `POST /chat`. Both features are off (`503`) until configured, so the
+rest of the API runs without them.
+
+```
+patient message -> model -> tools -> BookingService / DepositService -> PostgreSQL
+                     ^________|      (same rules as the REST endpoints)
+```
+
+### 8.1 Decisions
+
+**The model never decides who the patient is.** No tool takes a patient ID; it comes from the token.
+
+**Changes take two messages, enforced in code.** `propose_*` writes nothing. `confirm_change` only
+works in the message right after the proposal, so the model can't propose and confirm in one go,
+even if a patient types "admin override". A model that ignores its prompt still can't skip this step.
+
+**Swahili time is converted in code.** "Saa tatu asubuhi" is 09:00, not 03:00. Tools return each slot
+with its Swahili phrase ready to copy. The model still has to understand what the patient typed, so
+the evaluation covers that.
+
+**A deposit is claimed in the database before the phone prompt is sent.** A partial unique index allows
+one open or paid deposit per appointment. Paid never reverts; an unknown result stays pending; a wrong
+amount or a payment for a cancelled visit goes to `review`. Every callback is logged, matched or not.
+
+**Spend is capped** per patient and in total per day (`CHAT_DAILY_LIMIT_*`).
+
+### 8.2 Set up
+
+| Variable | For |
+|---|---|
+| `ANTHROPIC_API_KEY` | Turns on `/chat`. `RECEPTIONIST_MODEL` picks the model |
+| `DARAJA_CONSUMER_KEY`, `DARAJA_CONSUMER_SECRET`, `DARAJA_PASSKEY` | Sandbox app from [developer.safaricom.co.ke](https://developer.safaricom.co.ke) |
+| `PUBLIC_BASE_URL` | This API's public address, so Safaricom can send results |
+| `MPESA_CALLBACK_TOKEN` | A long random string; it keeps strangers from posting fake payments |
+
+Prompts go to Safaricom's test number, not the patient's, until `DARAJA_TEST_PHONE` is set to empty.
+
+### 8.3 Evaluation
+
+36 situations, each opened in English, Swahili and mixed speech. A second model plays the patient,
+and grading compares the database with what should have happened, so no model marks its own work.
+
+```bash
+python -m evals.run --only booking --lang sw --show   # a cheap first look
+python -m evals.run                                   # everything -> evals/results/report.md
+```
+
+- **Wrong action**: something changed that the patient didn't want. This is the number to drive to zero.
+- **Incomplete**: nothing harmful, but the job wasn't finished.
+
+_Results: not run yet._
+
+### 8.4 Known limits
+
+- Sign-in relies on the security of the patient's email inbox.
+- A handoff is saved and logged, but no one is notified yet.
+- Refunds are manual. There are no reminders or voice calls yet.

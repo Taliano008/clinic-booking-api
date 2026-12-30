@@ -12,6 +12,7 @@ from datetime import UTC, datetime, time
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -121,6 +122,22 @@ class Patient(Base):
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="patient")
 
 
+class LoginCode(Base):
+    """A one-time sign-in code. Only its keyed hash is stored."""
+
+    __tablename__ = "login_codes"
+    __table_args__ = (Index("ix_login_codes_email_created", "email", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    ip: Mapped[str] = mapped_column(String(64), index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+    consumed_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
 class Appointment(Base):
     __tablename__ = "appointments"
     __table_args__ = (
@@ -162,3 +179,89 @@ class Appointment(Base):
 
     doctor: Mapped[Doctor] = relationship(back_populates="appointments")
     patient: Mapped[Patient] = relationship(back_populates="appointments")
+
+
+class PaymentStatus(enum.StrEnum):
+    PENDING = "pending"  # prompt sent, no result yet
+    PAID = "paid"
+    FAILED = "failed"  # declined, timed out, or never sent
+    REVIEW = "review"  # money moved but something doesn't add up: a human must look
+
+
+class Payment(Base):
+    """A deposit for an appointment, collected with an M-Pesa STK push."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'paid', 'failed', 'review')", name="status_valid"),
+        CheckConstraint("amount_kes > 0", name="amount_positive"),
+        # Same idea as the slot index: the database, not Python, stops a double charge.
+        Index(
+            "uq_payments_active_appointment",
+            "appointment_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'paid')"),
+            sqlite_where=text("status IN ('pending', 'paid')"),
+        ),
+        UniqueConstraint("checkout_request_id"),
+        UniqueConstraint("receipt"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"))
+    amount_kes: Mapped[int]
+    status: Mapped[str] = mapped_column(String(16), default=PaymentStatus.PENDING.value)
+    checkout_request_id: Mapped[str | None] = mapped_column(String(64))
+    receipt: Mapped[str | None] = mapped_column(String(32))
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+    appointment: Mapped[Appointment] = relationship()
+
+
+class MpesaEvent(Base):
+    """Every callback we receive, including ones that match nothing. Phone numbers are
+    deliberately not stored here."""
+
+    __tablename__ = "mpesa_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    checkout_request_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    result_code: Mapped[int | None]
+    amount_kes: Mapped[str | None] = mapped_column(String(32))
+    receipt: Mapped[str | None] = mapped_column(String(32))
+    outcome: Mapped[str] = mapped_column(String(16))  # applied|duplicate|unmatched|review
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # The change the patient has been asked to confirm, and the turn it was proposed in.
+    pending: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    turn: Mapped[int] = mapped_column(default=0)
+    busy_until: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    handoff_reason: Mapped[str | None] = mapped_column(String(32))
+    handoff_summary: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
+class ChatTurn(Base):
+    """One patient message and what it cost: the source for limits and monitoring."""
+
+    __tablename__ = "chat_turns"
+    __table_args__ = (Index("ix_chat_turns_patient_created", "patient_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id"))
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    tools: Mapped[list[str]] = mapped_column(JSON, default=list)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    latency_ms: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), index=True)

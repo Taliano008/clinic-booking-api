@@ -109,6 +109,14 @@ class BookingService:
             )
         return start
 
+    def ensure_bookable(self, doctor_id: int, start: datetime, now: datetime) -> Doctor:
+        """Raise exactly what `book` would raise, without writing anything."""
+        doctor = self.get_doctor(doctor_id)
+        start = self._validate_slot(doctor, start, now)
+        if self._slot_taken(doctor.id, start):
+            raise self._slot_taken_error(doctor, start)
+        return doctor
+
     # ------------------------------------------------------------------- queries
     def availability(self, doctor_id: int, day: date, now: datetime) -> list[Slot]:
         doctor = self.get_doctor(doctor_id)
@@ -139,6 +147,17 @@ class BookingService:
                     Appointment.status == AppointmentStatus.BOOKED.value,
                     Appointment.start_time >= now,
                 )
+                .order_by(Appointment.start_time, Appointment.id)
+            )
+        )
+
+    def history_for_patient(self, patient_id: int) -> list[Appointment]:
+        """Every appointment, including past and cancelled ones, oldest first."""
+        self.get_patient(patient_id)
+        return list(
+            self.db.scalars(
+                select(Appointment)
+                .where(Appointment.patient_id == patient_id)
                 .order_by(Appointment.start_time, Appointment.id)
             )
         )
