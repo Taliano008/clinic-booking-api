@@ -288,22 +288,6 @@ def test_patient_upcoming_appointments(
 # ==============================================================================
 
 
-def test_auth_token_success(client: TestClient, patient):
-    res = client.post("/auth/token", json={"email": patient.email})
-    assert res.status_code == 200
-    data = res.json()
-    assert "access_token" in data
-    assert data["token_type"] == "bearer"
-    assert data["patient_id"] == patient.id
-    assert data["email"] == patient.email
-
-
-def test_auth_token_not_found(client: TestClient):
-    res = client.post("/auth/token", json={"email": "nonexistent@example.com"})
-    assert res.status_code == 404
-    assert res.json()["code"] == "PATIENT_NOT_FOUND"
-
-
 def test_auth_me_success(client: TestClient, patient, auth_headers):
     res = client.get("/auth/me", headers=auth_headers)
     assert res.status_code == 200

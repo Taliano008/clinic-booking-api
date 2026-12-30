@@ -1,43 +1,40 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, Request
 
 from app.auth import create_access_token
 from app.config import Settings, get_settings
-from app.database import get_db
-from app.deps import CurrentPatient
-from app.errors import NotFoundError
+from app.deps import CurrentPatient, Login, Now
 from app.models import Patient
-from app.schemas import LoginRequest, PatientOut, TokenOut
+from app.schemas import CodeOut, CodeRequest, LoginRequest, PatientOut, TokenOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post(
-    "/token",
-    response_model=TokenOut,
-    summary="Authenticate patient and issue JWT bearer token",
-    responses={404: {"description": "Patient not found"}},
-)
-def login(
-    body: LoginRequest,
-    db: Annotated[Session, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> TokenOut:
-    """Issue a JWT token for a registered patient using their email."""
-    patient = db.scalar(select(Patient).where(Patient.email == body.email))
-    if not patient:
-        raise NotFoundError("PATIENT_NOT_FOUND", f"Patient with email '{body.email}' not found")
+@router.post("/code", response_model=CodeOut, summary="Email a one-time sign-in code")
+def send_code(
+    body: CodeRequest,
+    request: Request,
+    login: Login,
+    now: Now,
+) -> CodeOut:
+    """Answers the same way whether or not the email is registered."""
+    ip = request.client.host if request.client else "unknown"
+    code = login.send_code(body.email, ip, now)
+    return CodeOut(expires_in_seconds=login.settings.login_code_ttl_minutes * 60, dev_code=code)
 
+
+@router.post("/token", response_model=TokenOut, summary="Exchange a code for a bearer token")
+def sign_in(
+    body: LoginRequest,
+    login: Login,
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Now,
+) -> TokenOut:
+    """A first-time patient gets `PROFILE_REQUIRED` until `name` is sent with the code."""
+    patient = login.sign_in(body.email, body.code, body.name, body.phone, now)
     token = create_access_token(patient.id, patient.email, settings)
-    return TokenOut(
-        access_token=token,
-        token_type="bearer",
-        patient_id=patient.id,
-        email=patient.email,
-    )
+    return TokenOut(access_token=token, patient_id=patient.id, email=patient.email)
 
 
 @router.get(

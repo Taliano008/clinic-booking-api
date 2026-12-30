@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-tint: var(--tint);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+}
+
+:root {
+  --bg: #f4faf9;
+  --card: #ffffff;
+  --ink: #10332f;
+  --soft: #475569;
+  --line: #cfe6e2;
+  --brand: #0f766e;
+  --on-brand: #ffffff;
+  --tint: #dff3f0;
+  --danger: #b91c1c;
+  --warn: #92400e;
+  --ok: #15803d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1615;
+    --card: #142321;
+    --ink: #e7f3f1;
+    --soft: #a3bab6;
+    --line: #2a413e;
+    --brand: #5eead4;
+    --on-brand: #06211e;
+    --tint: #173532;
+    --danger: #fca5a5;
+    --warn: #fcd34d;
+    --ok: #86efac;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}

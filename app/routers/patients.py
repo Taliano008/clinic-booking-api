@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter
 
 from app.deps import CurrentPatient, Now, Service
@@ -12,8 +14,16 @@ router = APIRouter(prefix="/patients", tags=["patients"])
     response_model=list[AppointmentOut],
     responses={401: {"description": "Authentication required"}},
 )
-def my_upcoming_appointments(current_patient: CurrentPatient, service: Service, now: Now) -> object:
-    """Upcoming (not cancelled, not yet started) appointments for the authenticated patient."""
+def my_upcoming_appointments(
+    current_patient: CurrentPatient,
+    service: Service,
+    now: Now,
+    include: Literal["upcoming", "all"] = "upcoming",
+) -> object:
+    """Upcoming (not cancelled, not yet started) appointments for the authenticated patient.
+    `include=all` adds past and cancelled ones."""
+    if include == "all":
+        return service.history_for_patient(current_patient.id)
     return service.upcoming_for_patient(current_patient.id, now)
 
 

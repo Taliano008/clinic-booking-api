@@ -1,0 +1,1438 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Clinic Booking API",
+  "description": "Appointment booking for a small multi-doctor clinic.\n\nAll errors share one shape: `{\"detail\": \"...\", \"code\": \"MACHINE_CODE\"}`. Times are accepted with any UTC offset and returned in clinic-local time.",
+  "version": "0.3.0"
+ },
+ "paths": {
+  "/auth/code": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Email a one-time sign-in code",
+    "description": "Answers the same way whether or not the email is registered.",
+    "operationId": "send_code_auth_code_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CodeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/token": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Exchange a code for a bearer token",
+    "description": "A first-time patient gets `PROFILE_REQUIRED` until `name` is sent with the code.",
+    "operationId": "sign_in_auth_token_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/me": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Get profile of the authenticated patient",
+    "operationId": "get_me_auth_me_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PatientOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or invalid token"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/doctors": {
+   "get": {
+    "tags": [
+     "doctors"
+    ],
+    "summary": "List Doctors",
+    "description": "List active doctors (handy for discovering ids).",
+    "operationId": "list_doctors_doctors_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DoctorOut"
+         },
+         "type": "array",
+         "title": "Response List Doctors Doctors Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/doctors/{doctor_id}/availability": {
+   "get": {
+    "tags": [
+     "doctors"
+    ],
+    "summary": "Doctor Availability",
+    "description": "All bookable 30-minute slots for a doctor on a date (clinic-local).\n\nAlready-booked slots and slots that are in the past or inside the minimum lead time\nare excluded, so every slot returned is one `POST /appointments` will accept.\nA day the doctor does not work returns an empty list.",
+    "operationId": "doctor_availability_doctors__doctor_id__availability_get",
+    "parameters": [
+     {
+      "name": "doctor_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Doctor Id"
+      }
+     },
+     {
+      "name": "date",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date",
+       "description": "Clinic-local date, YYYY-MM-DD",
+       "examples": [
+        "2030-01-08"
+       ],
+       "title": "Date"
+      },
+      "description": "Clinic-local date, YYYY-MM-DD"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AvailabilityOut"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Doctor not found"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/appointments": {
+   "post": {
+    "tags": [
+     "appointments"
+    ],
+    "summary": "Book Appointment",
+    "description": "Book a slot. The authenticated patient can only book for themselves.",
+    "operationId": "book_appointment_appointments_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppointmentCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppointmentOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Action forbidden for the authenticated patient"
+     },
+     "404": {
+      "description": "Doctor, patient or appointment not found"
+     },
+     "409": {
+      "description": "Slot already taken / appointment already cancelled"
+     },
+     "422": {
+      "description": "Validation failed (past, outside working hours, misaligned, ...)"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/appointments/{appointment_id}": {
+   "get": {
+    "tags": [
+     "appointments"
+    ],
+    "summary": "Get Appointment",
+    "description": "Get appointment details. Only the patient who owns the appointment can view it.",
+    "operationId": "get_appointment_appointments__appointment_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "appointment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Appointment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppointmentOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Access denied to other patient's appointment"
+     },
+     "404": {
+      "description": "Appointment not found"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/appointments/{appointment_id}/cancel": {
+   "patch": {
+    "tags": [
+     "appointments"
+    ],
+    "summary": "Cancel Appointment",
+    "description": "Cancel with a reason. Only the patient who owns the appointment can cancel it.",
+    "operationId": "cancel_appointment_appointments__appointment_id__cancel_patch",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "appointment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Appointment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppointmentCancel"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppointmentOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Action forbidden for the authenticated patient"
+     },
+     "404": {
+      "description": "Doctor, patient or appointment not found"
+     },
+     "409": {
+      "description": "Slot already taken / appointment already cancelled"
+     },
+     "422": {
+      "description": "Validation failed (past, outside working hours, misaligned, ...)"
+     }
+    }
+   }
+  },
+  "/appointments/{appointment_id}/reschedule": {
+   "patch": {
+    "tags": [
+     "appointments"
+    ],
+    "summary": "Reschedule Appointment",
+    "description": "Reschedule an appointment. Only the patient who owns the appointment can reschedule it.",
+    "operationId": "reschedule_appointment_appointments__appointment_id__reschedule_patch",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "appointment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Appointment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppointmentReschedule"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppointmentOut"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Action forbidden for the authenticated patient"
+     },
+     "404": {
+      "description": "Doctor, patient or appointment not found"
+     },
+     "409": {
+      "description": "Slot already taken / appointment already cancelled"
+     },
+     "422": {
+      "description": "Validation failed (past, outside working hours, misaligned, ...)"
+     }
+    }
+   }
+  },
+  "/patients/me/appointments": {
+   "get": {
+    "tags": [
+     "patients"
+    ],
+    "summary": "My Upcoming Appointments",
+    "description": "Upcoming (not cancelled, not yet started) appointments for the authenticated patient.\n`include=all` adds past and cancelled ones.",
+    "operationId": "my_upcoming_appointments_patients_me_appointments_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "include",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "upcoming",
+        "all"
+       ],
+       "type": "string",
+       "default": "upcoming",
+       "title": "Include"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/AppointmentOut"
+         },
+         "title": "Response My Upcoming Appointments Patients Me Appointments Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/patients/{patient_id}/appointments": {
+   "get": {
+    "tags": [
+     "patients"
+    ],
+    "summary": "Upcoming Appointments",
+    "description": "Upcoming (not cancelled, not yet started) appointments, soonest first.\nPatients can only view their own appointments.",
+    "operationId": "upcoming_appointments_patients__patient_id__appointments_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "patient_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Patient Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/AppointmentOut"
+         },
+         "title": "Response Upcoming Appointments Patients  Patient Id  Appointments Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Access denied to other patient's appointments"
+     },
+     "404": {
+      "description": "Patient not found"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/appointments/{appointment_id}/deposit": {
+   "post": {
+    "tags": [
+     "payments"
+    ],
+    "summary": "Request Deposit",
+    "description": "Send an M-Pesa prompt for the deposit. Calling again returns the open or paid deposit\ninstead of charging twice.",
+    "operationId": "request_deposit_appointments__appointment_id__deposit_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "appointment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Appointment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PaymentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "payments"
+    ],
+    "summary": "Latest Deposit",
+    "description": "The most recent deposit for a visit, or null. Never sends a prompt.",
+    "operationId": "latest_deposit_appointments__appointment_id__deposit_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "appointment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Appointment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/PaymentOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Latest Deposit Appointments  Appointment Id  Deposit Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/payments/{payment_id}": {
+   "get": {
+    "tags": [
+     "payments"
+    ],
+    "summary": "Get Payment",
+    "description": "Deposit status. If the callback never came, this asks M-Pesa directly.",
+    "operationId": "get_payment_payments__payment_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "payment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Payment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PaymentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/chat": {
+   "post": {
+    "tags": [
+     "receptionist"
+    ],
+    "summary": "Chat",
+    "description": "Talk to the AI receptionist in English, Swahili or both. Omit `conversation_id` to\nstart a conversation, then send it back with each message.",
+    "operationId": "chat_chat_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/config": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Client Config",
+    "description": "What the web app needs to know. Nothing secret.",
+    "operationId": "client_config_config_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConfigOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Health",
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object",
+         "title": "Response Health Health Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AppointmentCancel": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "examples": [
+       "Feeling better, no longer need the visit"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "AppointmentCancel"
+   },
+   "AppointmentCreate": {
+    "properties": {
+     "doctor_id": {
+      "type": "integer",
+      "exclusiveMinimum": 0.0,
+      "title": "Doctor Id",
+      "examples": [
+       1
+      ]
+     },
+     "patient_id": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Patient Id",
+      "description": "Patient ID. If omitted, defaults to the authenticated patient.",
+      "examples": [
+       1
+      ]
+     },
+     "start_time": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Start Time",
+      "description": "Slot start, ISO-8601 WITH a UTC offset (naive times are rejected).",
+      "examples": [
+       "2030-01-08T10:00:00+03:00"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "doctor_id",
+     "start_time"
+    ],
+    "title": "AppointmentCreate"
+   },
+   "AppointmentOut": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "doctor_id": {
+      "type": "integer",
+      "title": "Doctor Id"
+     },
+     "patient_id": {
+      "type": "integer",
+      "title": "Patient Id"
+     },
+     "start_time": {
+      "type": "string",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "string",
+      "title": "End Time"
+     },
+     "status": {
+      "$ref": "#/components/schemas/AppointmentStatus"
+     },
+     "cancel_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cancel Reason"
+     },
+     "cancelled_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cancelled At"
+     },
+     "created_at": {
+      "type": "string",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "doctor_id",
+     "patient_id",
+     "start_time",
+     "end_time",
+     "status",
+     "cancel_reason",
+     "cancelled_at",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "AppointmentOut"
+   },
+   "AppointmentReschedule": {
+    "properties": {
+     "new_start_time": {
+      "type": "string",
+      "format": "date-time",
+      "title": "New Start Time",
+      "examples": [
+       "2030-01-08T14:30:00+03:00"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "new_start_time"
+    ],
+    "title": "AppointmentReschedule"
+   },
+   "AppointmentStatus": {
+    "type": "string",
+    "enum": [
+     "booked",
+     "cancelled"
+    ],
+    "title": "AppointmentStatus"
+   },
+   "AvailabilityOut": {
+    "properties": {
+     "doctor_id": {
+      "type": "integer",
+      "title": "Doctor Id"
+     },
+     "date": {
+      "type": "string",
+      "format": "date",
+      "title": "Date"
+     },
+     "timezone": {
+      "type": "string",
+      "title": "Timezone"
+     },
+     "slot_minutes": {
+      "type": "integer",
+      "title": "Slot Minutes"
+     },
+     "slots": {
+      "items": {
+       "$ref": "#/components/schemas/SlotOut"
+      },
+      "type": "array",
+      "title": "Slots"
+     }
+    },
+    "type": "object",
+    "required": [
+     "doctor_id",
+     "date",
+     "timezone",
+     "slot_minutes",
+     "slots"
+    ],
+    "title": "AvailabilityOut"
+   },
+   "ChatIn": {
+    "properties": {
+     "message": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Message"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 36
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "message"
+    ],
+    "title": "ChatIn"
+   },
+   "ChatOut": {
+    "properties": {
+     "conversation_id": {
+      "type": "string",
+      "title": "Conversation Id"
+     },
+     "reply": {
+      "type": "string",
+      "title": "Reply"
+     },
+     "awaiting_confirmation": {
+      "type": "boolean",
+      "title": "Awaiting Confirmation"
+     },
+     "handed_off": {
+      "type": "boolean",
+      "title": "Handed Off"
+     }
+    },
+    "type": "object",
+    "required": [
+     "conversation_id",
+     "reply",
+     "awaiting_confirmation",
+     "handed_off"
+    ],
+    "title": "ChatOut"
+   },
+   "CodeOut": {
+    "properties": {
+     "expires_in_seconds": {
+      "type": "integer",
+      "title": "Expires In Seconds"
+     },
+     "dev_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dev Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "expires_in_seconds"
+    ],
+    "title": "CodeOut"
+   },
+   "CodeRequest": {
+    "properties": {
+     "email": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "title": "Email",
+      "examples": [
+       "patient1@example.com"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "email"
+    ],
+    "title": "CodeRequest"
+   },
+   "ConfigOut": {
+    "properties": {
+     "timezone": {
+      "type": "string",
+      "title": "Timezone"
+     },
+     "slot_minutes": {
+      "type": "integer",
+      "title": "Slot Minutes"
+     },
+     "min_lead_minutes": {
+      "type": "integer",
+      "title": "Min Lead Minutes"
+     },
+     "deposit_amount_kes": {
+      "type": "integer",
+      "title": "Deposit Amount Kes"
+     },
+     "payments_enabled": {
+      "type": "boolean",
+      "title": "Payments Enabled"
+     },
+     "demo_payments": {
+      "type": "boolean",
+      "title": "Demo Payments"
+     },
+     "chat_enabled": {
+      "type": "boolean",
+      "title": "Chat Enabled"
+     }
+    },
+    "type": "object",
+    "required": [
+     "timezone",
+     "slot_minutes",
+     "min_lead_minutes",
+     "deposit_amount_kes",
+     "payments_enabled",
+     "demo_payments",
+     "chat_enabled"
+    ],
+    "title": "ConfigOut"
+   },
+   "DoctorOut": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "specialty": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Specialty"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "specialty"
+    ],
+    "title": "DoctorOut"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "LoginRequest": {
+    "properties": {
+     "email": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "title": "Email",
+      "examples": [
+       "patient1@example.com"
+      ]
+     },
+     "code": {
+      "type": "string",
+      "pattern": "^\\d{6}$",
+      "title": "Code",
+      "examples": [
+       "123456"
+      ]
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 32
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "email",
+     "code"
+    ],
+    "title": "LoginRequest"
+   },
+   "PatientOut": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "email"
+    ],
+    "title": "PatientOut"
+   },
+   "PaymentOut": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "appointment_id": {
+      "type": "integer",
+      "title": "Appointment Id"
+     },
+     "amount_kes": {
+      "type": "integer",
+      "title": "Amount Kes"
+     },
+     "status": {
+      "$ref": "#/components/schemas/PaymentStatus"
+     },
+     "receipt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Receipt"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "created_at": {
+      "type": "string",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "appointment_id",
+     "amount_kes",
+     "status",
+     "receipt",
+     "detail",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "PaymentOut"
+   },
+   "PaymentStatus": {
+    "type": "string",
+    "enum": [
+     "pending",
+     "paid",
+     "failed",
+     "review"
+    ],
+    "title": "PaymentStatus"
+   },
+   "SlotOut": {
+    "properties": {
+     "start_time": {
+      "type": "string",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "string",
+      "title": "End Time"
+     }
+    },
+    "type": "object",
+    "required": [
+     "start_time",
+     "end_time"
+    ],
+    "title": "SlotOut"
+   },
+   "TokenOut": {
+    "properties": {
+     "access_token": {
+      "type": "string",
+      "title": "Access Token"
+     },
+     "token_type": {
+      "type": "string",
+      "title": "Token Type",
+      "default": "bearer"
+     },
+     "patient_id": {
+      "type": "integer",
+      "title": "Patient Id"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     }
+    },
+    "type": "object",
+    "required": [
+     "access_token",
+     "patient_id",
+     "email"
+    ],
+    "title": "TokenOut"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ }
+}

@@ -10,7 +10,7 @@ from pydantic import (
     StringConstraints,
 )
 
-from app.models import AppointmentStatus
+from app.models import AppointmentStatus, PaymentStatus
 from app.timeutils import clinic_tz
 
 
@@ -26,10 +26,42 @@ ClinicDatetime = Annotated[
 
 
 # ---------- auth requests & responses ----------
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    ),
+]
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email = Field(examples=["patient1@example.com"])
+
+
+class CodeOut(BaseModel):
+    expires_in_seconds: int
+    dev_code: str | None = None
+
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    email: str = Field(description="Patient email address", examples=["patient1@example.com"])
+    email: Email = Field(examples=["patient1@example.com"])
+    code: str = Field(pattern=r"^\d{6}$", examples=["123456"])
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    phone: str | None = Field(default=None, max_length=32)
+
+
+class ConfigOut(BaseModel):
+    timezone: str
+    slot_minutes: int
+    min_lead_minutes: int
+    deposit_amount_kes: int
+    payments_enabled: bool
+    demo_payments: bool
+    chat_enabled: bool
 
 
 class TokenOut(BaseModel):
@@ -79,7 +111,34 @@ class AppointmentReschedule(BaseModel):
     new_start_time: AwareDatetime = Field(examples=["2030-01-08T14:30:00+03:00"])
 
 
+class ChatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    conversation_id: str | None = Field(default=None, max_length=36)
+
+
 # ---------- responses ----------
+class ChatOut(BaseModel):
+    conversation_id: str
+    reply: str
+    awaiting_confirmation: bool
+    handed_off: bool
+
+
+class PaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    appointment_id: int
+    amount_kes: int
+    status: PaymentStatus
+    receipt: str | None
+    detail: str | None
+    created_at: ClinicDatetime
+    updated_at: ClinicDatetime
+
+
 class AppointmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
