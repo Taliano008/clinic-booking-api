@@ -370,7 +370,8 @@ amount or a payment for a cancelled visit goes to `review`. Every callback is lo
 
 | Variable | For |
 |---|---|
-| `ANTHROPIC_API_KEY` | Turns on `/chat`. `RECEPTIONIST_MODEL` picks the model |
+| `OPENROUTER_API_KEY` | Turns on `/chat` through OpenRouter. `OPENROUTER_MODEL` picks the model |
+| `ANTHROPIC_API_KEY` | Turns on `/chat` through Claude, if no OpenRouter key is set. `RECEPTIONIST_MODEL` picks the model |
 | `DARAJA_CONSUMER_KEY`, `DARAJA_CONSUMER_SECRET`, `DARAJA_PASSKEY` | Sandbox app from [developer.safaricom.co.ke](https://developer.safaricom.co.ke) |
 | `PUBLIC_BASE_URL` | This API's public address, so Safaricom can send results |
 | `MPESA_CALLBACK_TOKEN` | A long random string; it keeps strangers from posting fake payments |

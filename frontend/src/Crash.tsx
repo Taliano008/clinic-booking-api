@@ -10,7 +10,7 @@ export class Crash extends Component<{ children: ReactNode }, { failed: boolean 
     return (
       <main className="mx-auto max-w-md space-y-3 p-6 text-center">
         <h1 className="text-2xl font-bold">Something went wrong</h1>
-        <a href="/app/" className="font-semibold text-brand underline">
+        <a href="/app/" className="font-semibold text-accent underline">
           Reload the app
         </a>
       </main>

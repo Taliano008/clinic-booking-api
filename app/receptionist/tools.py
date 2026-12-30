@@ -100,6 +100,16 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+_TYPES = {"integer": int, "string": str}
+
+
+def _well_typed(name: str, args: dict[str, Any]) -> bool:
+    props = next(t for t in TOOLS if t["name"] == name)["input_schema"]["properties"]
+    return set(args) == set(props) and all(
+        type(value) is _TYPES[props[key]["type"]] for key, value in args.items()
+    )
+
+
 class BadInput(AppError):
     pass
 
@@ -117,6 +127,8 @@ class Toolbox:
         """Run one tool call. Returns (result, is_error); never raises for a bad call."""
         if name not in {t["name"] for t in TOOLS}:
             return {"error": "UNKNOWN_TOOL"}, True
+        if not _well_typed(name, args):  # not every model enforces the schema itself
+            return {"error": "BAD_INPUT", "detail": "Wrong arguments for this tool"}, True
         try:
             return getattr(self, f"_{name}")(**args), False
         except AppError as exc:

@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --font-sans: "EB Garamond Variable", Garamond, Georgia, serif;
   --color-bg: var(--bg);
   --color-card: var(--card);
   --color-ink: var(--ink);
+  --color-heading: var(--heading);
+  --color-accent: var(--accent);
   --color-soft: var(--soft);
   --color-line: var(--line);
   --color-brand: var(--brand);
@@ -16,33 +18,50 @@
 }
 
 :root {
-  --bg: #f4faf9;
+  color-scheme: light;
+  --bg: #ffffff;
   --card: #ffffff;
-  --ink: #10332f;
-  --soft: #475569;
-  --line: #cfe6e2;
-  --brand: #0f766e;
+  --heading: #0d1b36;
+  --ink: #4d5466;
+  --soft: #6c6f74;
+  --line: #c5c6ca;
+  --brand: #0d1b36;
   --on-brand: #ffffff;
-  --tint: #dff3f0;
+  --accent: #776b53;
+  --tint: #f2f2f3;
   --danger: #b91c1c;
   --warn: #92400e;
   --ok: #15803d;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0c1615;
-    --card: #142321;
-    --ink: #e7f3f1;
-    --soft: #a3bab6;
-    --line: #2a413e;
-    --brand: #5eead4;
-    --on-brand: #06211e;
-    --tint: #173532;
-    --danger: #fca5a5;
-    --warn: #fcd34d;
-    --ok: #86efac;
-  }
+/* The same scheme turned down for dark mode. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1222;
+  --card: #121b30;
+  --heading: #f4f4f6;
+  --ink: #cfd2da;
+  --soft: #a3a7b1;
+  --line: #333d54;
+  --brand: #e6e8ee;
+  --on-brand: #0d1b36;
+  --accent: #c2b493;
+  --tint: #1c2740;
+  --danger: #fca5a5;
+  --warn: #fcd34d;
+  --ok: #86efac;
+}
+
+/* Garamond runs small, so everything is sized up a step. */
+html {
+  font-size: 112.5%;
+}
+
+h1,
+h2,
+h3,
+strong {
+  color: var(--heading);
 }
 
 body {

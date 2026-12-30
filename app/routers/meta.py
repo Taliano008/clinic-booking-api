@@ -23,5 +23,5 @@ def client_config(
         deposit_amount_kes=settings.deposit_amount_kes,
         payments_enabled=gateway is not None,
         demo_payments=bool(settings.daraja_test_phone),
-        chat_enabled=bool(settings.anthropic_api_key),
+        chat_enabled=bool(settings.openrouter_api_key or settings.anthropic_api_key),
     )

@@ -59,7 +59,7 @@ export function Deposit({ visit, canPay }: { visit: Appointment; canPay: boolean
           <p className="text-warn">Staff are checking this payment. Please don't pay again.</p>
         )}
         {p?.status === "failed" && (
-          <p className="text-danger">The payment didn't go through{p.detail ? `: ${p.detail}` : "."}</p>
+          <p className="text-danger">{p.detail ?? "The payment didn't go through"}.</p>
         )}
       </div>
       <ErrorNote>{pay.isError && errorText(pay.error)}</ErrorNote>

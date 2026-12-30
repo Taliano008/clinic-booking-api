@@ -250,6 +250,8 @@ def test_chat_endpoint(client, doctor_with_schedule, auth_headers):
 
 
 def test_chat_off_without_a_key(client, auth_headers):
-    app.dependency_overrides[get_settings] = lambda: Settings(anthropic_api_key=None)
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        openrouter_api_key=None, anthropic_api_key=None
+    )
     r = client.post("/chat", json={"message": "hi"}, headers=auth_headers)
     assert (r.status_code, r.json()["code"]) == (503, "ASSISTANT_DISABLED")

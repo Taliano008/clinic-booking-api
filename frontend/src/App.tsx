@@ -11,6 +11,7 @@ import { Book } from "./pages/Book";
 import { Home } from "./pages/Home";
 import { Reschedule } from "./pages/Reschedule";
 import { SignIn } from "./pages/SignIn";
+import { ThemeButton } from "./theme";
 import { cx } from "./ui";
 
 const NAV = [
@@ -58,10 +59,13 @@ export function App() {
         Skip to content
       </a>
       <header className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-        <p className="text-lg font-bold text-brand">Clinic appointments</p>
+        <p className="text-lg font-bold text-heading">Clinic appointments</p>
+        <div className="flex items-center gap-1">
+          <ThemeButton />
         <button type="button" onClick={signOut} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-soft hover:bg-tint">
           <LogOut className="size-4" aria-hidden /> Sign out
         </button>
+        </div>
       </header>
 
       <motion.main

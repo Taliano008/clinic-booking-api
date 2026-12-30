@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = []  # the web app is same-origin and needs none
 
     # --- AI receptionist (off until a key is set) ---
+    # OpenRouter is used when its key is set, otherwise Claude when that key is set.
+    openrouter_api_key: str | None = None
+    openrouter_model: str = "google/gemma-4-31b-it"
     anthropic_api_key: str | None = None
     receptionist_model: str = "claude-haiku-5-5"
     chat_max_tool_rounds: int = 8  # model calls allowed per patient message

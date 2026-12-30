@@ -4,6 +4,7 @@ import { HeartPulse } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, ApiError, errorText } from "../api";
 import type { components } from "../schema";
+import { ThemeButton } from "../theme";
 import { Button, Card, ErrorNote, Field } from "../ui";
 
 type Step = "email" | "code" | "profile";
@@ -43,6 +44,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (token: string) => void }) 
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
+      <div className="fixed top-3 right-3">
+        <ThemeButton />
+      </div>
       <div className="text-center">
         <HeartPulse className="mx-auto size-12 text-brand" aria-hidden />
         <h1 className="mt-3 text-3xl font-bold">Book your clinic visit</h1>

@@ -10,7 +10,7 @@ const VARIANTS = {
   primary: "bg-brand text-on-brand hover:opacity-90",
   secondary: "border border-line bg-card text-ink hover:bg-tint",
   danger: "border border-danger text-danger hover:bg-tint",
-  quiet: "text-brand hover:bg-tint",
+  quiet: "text-accent hover:bg-tint",
 };
 
 export const buttonClass = (variant: keyof typeof VARIANTS = "primary") =>

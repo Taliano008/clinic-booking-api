@@ -11,7 +11,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from app.errors import UnauthorizedError, UnavailableError
 from app.models import Patient
-from app.receptionist.llm import LLM, ClaudeLLM
+from app.receptionist.llm import LLM, ClaudeLLM, OpenRouterLLM
 from app.receptionist.service import Receptionist
 from app.services.booking import BookingService
 from app.services.deposits import DepositService
@@ -72,14 +72,21 @@ def get_current_patient(
 
 
 @lru_cache
+def _openrouter(api_key: str, model: str) -> OpenRouterLLM:
+    return OpenRouterLLM(api_key, model)
+
+
+@lru_cache
 def _claude(api_key: str, model: str) -> ClaudeLLM:
     return ClaudeLLM(api_key, model)  # reuse one connection pool
 
 
 def get_llm(settings: Annotated[Settings, Depends(get_settings)]) -> LLM:
-    if not settings.anthropic_api_key:
-        raise UnavailableError("ASSISTANT_DISABLED", "The AI receptionist is not configured")
-    return _claude(settings.anthropic_api_key, settings.receptionist_model)
+    if settings.openrouter_api_key:
+        return _openrouter(settings.openrouter_api_key, settings.openrouter_model)
+    if settings.anthropic_api_key:
+        return _claude(settings.anthropic_api_key, settings.receptionist_model)
+    raise UnavailableError("ASSISTANT_DISABLED", "The AI receptionist is not configured")
 
 
 def get_gateway(settings: Annotated[Settings, Depends(get_settings)]) -> PaymentGateway | None:

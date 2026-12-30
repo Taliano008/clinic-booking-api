@@ -1,4 +1,4 @@
-import "@fontsource-variable/figtree";
+import "@fontsource-variable/eb-garamond";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
